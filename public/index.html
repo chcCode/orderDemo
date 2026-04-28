@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>点菜系统 - 顾客端</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">🍽️ 美味餐厅</div>
+      <div class="table-picker">
+        <label>选择桌台：</label>
+        <select v-model.number="selectedTableId">
+          <option :value="0">请选择</option>
+          <option v-for="t in tables" :key="t.id" :value="t.id">
+            {{ t.name }}（{{ t.seats }}人位 · {{ t.status === 1 ? '就餐中' : '空闲' }}）
+          </option>
+        </select>
+      </div>
+      <a class="admin-link" href="/admin.html">后台管理 →</a>
+    </header>
+
+    <main class="layout">
+      <aside class="categories">
+        <div
+          class="cat-item"
+          :class="{ active: activeCategoryId === 0 }"
+          @click="activeCategoryId = 0"
+        >全部</div>
+        <div
+          v-for="c in categories"
+          :key="c.id"
+          class="cat-item"
+          :class="{ active: activeCategoryId === c.id }"
+          @click="activeCategoryId = c.id"
+        >{{ c.name }}</div>
+      </aside>
+
+      <section class="dishes">
+        <div v-if="filteredDishes.length === 0" class="empty">暂无菜品</div>
+        <div v-else class="dish-grid">
+          <div v-for="d in filteredDishes" :key="d.id" class="dish-card">
+            <img :src="d.image || fallbackImage(d.id)" :alt="d.name" />
+            <div class="dish-info">
+              <div class="dish-name">{{ d.name }}</div>
+              <div class="dish-desc">{{ d.description }}</div>
+              <div class="dish-bottom">
+                <span class="dish-price">¥{{ formatPrice(d.price) }}</span>
+                <div class="qty-ctrl" v-if="cart[d.id]">
+                  <button @click="decrement(d)">-</button>
+                  <span>{{ cart[d.id].quantity }}</span>
+                  <button @click="increment(d)">+</button>
+                </div>
+                <button v-else class="btn-add" @click="increment(d)">+ 加入</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="cart">
+        <h3>已点菜品</h3>
+        <div v-if="cartList.length === 0" class="empty">购物车空空如也</div>
+        <ul v-else class="cart-list">
+          <li v-for="item in cartList" :key="item.dish_id">
+            <div>
+              <div class="cart-name">{{ item.name }}</div>
+              <div class="cart-sub">¥{{ formatPrice(item.price) }} × {{ item.quantity }}</div>
+            </div>
+            <div class="qty-ctrl">
+              <button @click="decrement(item)">-</button>
+              <span>{{ item.quantity }}</span>
+              <button @click="increment(item)">+</button>
+            </div>
+          </li>
+        </ul>
+        <div class="cart-footer">
+          <div class="total">合计：<strong>¥{{ formatPrice(totalAmount) }}</strong></div>
+          <textarea v-model="remark" placeholder="备注（可选）"></textarea>
+          <button class="btn-submit" :disabled="submitting" @click="submitOrder">
+            {{ submitting ? '提交中...' : '提交订单' }}
+          </button>
+        </div>
+      </aside>
+    </main>
+
+    <div v-if="lastOrder" class="modal-mask" @click.self="lastOrder = null">
+      <div class="modal">
+        <h3>下单成功 🎉</h3>
+        <p>订单号：<code>{{ lastOrder.order_no }}</code></p>
+        <p>桌台：{{ lastOrder.table_name }}</p>
+        <p>金额：<strong>¥{{ formatPrice(lastOrder.total_amount) }}</strong></p>
+        <ul class="modal-items">
+          <li v-for="it in lastOrder.items" :key="it.id">
+            {{ it.dish_name }} × {{ it.quantity }} = ¥{{ formatPrice(it.subtotal) }}
+          </li>
+        </ul>
+        <button class="btn-submit" @click="lastOrder = null">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/customer.js"></script>
+</body>
+</html>

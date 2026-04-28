@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>点菜系统 - 后台管理</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+</head>
+<body>
+  <div id="app" class="admin-page">
+    <h1>📊 后台管理</h1>
+    <div class="tabs">
+      <div class="tab" :class="{ active: tab === 'orders' }"     @click="switchTab('orders')">订单</div>
+      <div class="tab" :class="{ active: tab === 'dishes' }"     @click="switchTab('dishes')">菜品</div>
+      <div class="tab" :class="{ active: tab === 'categories' }" @click="switchTab('categories')">分类</div>
+      <div class="tab" :class="{ active: tab === 'tables' }"     @click="switchTab('tables')">桌台</div>
+      <div style="margin-left: auto;">
+        <a href="/" class="btn btn-secondary">← 顾客端</a>
+      </div>
+    </div>
+
+    <!-- ========= 订单 ========= -->
+    <div v-if="tab === 'orders'">
+      <div class="toolbar">
+        <select v-model="orderFilter.status" @change="loadOrders">
+          <option value="">全部状态</option>
+          <option value="0">待支付</option>
+          <option value="1">已支付</option>
+          <option value="2">已取消</option>
+        </select>
+        <input type="date" v-model="orderFilter.date" @change="loadOrders" />
+        <button class="btn btn-secondary" @click="orderFilter.status=''; orderFilter.date=''; loadOrders()">重置</button>
+        <button class="btn" @click="loadOrders">刷新</button>
+      </div>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>订单号</th><th>桌台</th><th>金额</th><th>状态</th><th>下单时间</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="o in orders" :key="o.id">
+            <td><code>{{ o.order_no }}</code></td>
+            <td>{{ o.table_name }}</td>
+            <td>¥{{ formatPrice(o.total_amount) }}</td>
+            <td>
+              <span class="tag" :class="orderStatusTag(o.status)">{{ orderStatusText(o.status) }}</span>
+            </td>
+            <td>{{ o.created_at }}</td>
+            <td class="actions">
+              <button class="btn btn-small btn-secondary" @click="viewOrder(o.id)">详情</button>
+              <button v-if="o.status === 0" class="btn btn-small" @click="payOrder(o.id)">支付</button>
+              <button v-if="o.status === 0" class="btn btn-small btn-danger" @click="cancelOrder(o.id)">取消</button>
+            </td>
+          </tr>
+          <tr v-if="orders.length === 0"><td colspan="6" class="empty">暂无订单</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ========= 菜品 ========= -->
+    <div v-if="tab === 'dishes'">
+      <div class="form-grid">
+        <label>分类
+          <select v-model.number="dishForm.category_id">
+            <option :value="0">请选择</option>
+            <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </select>
+        </label>
+        <label>名称<input v-model="dishForm.name" /></label>
+        <label>价格<input type="number" step="0.01" v-model.number="dishForm.price" /></label>
+        <label>图片URL<input v-model="dishForm.image" placeholder="https://..." /></label>
+        <label>状态
+          <select v-model.number="dishForm.status">
+            <option :value="1">上架</option>
+            <option :value="0">下架</option>
+          </select>
+        </label>
+        <label style="grid-column: 1 / -1;">描述<textarea rows="2" v-model="dishForm.description"></textarea></label>
+        <div class="form-actions">
+          <button v-if="dishForm.id" class="btn btn-secondary" @click="resetDishForm">取消编辑</button>
+          <button class="btn" @click="saveDish">{{ dishForm.id ? '更新菜品' : '新增菜品' }}</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <select v-model.number="dishQuery.category_id" @change="loadDishes">
+          <option :value="0">全部分类</option>
+          <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
+        </select>
+        <input v-model="dishQuery.keyword" placeholder="按名称搜索" @keyup.enter="loadDishes" />
+        <button class="btn" @click="loadDishes">查询</button>
+      </div>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>ID</th><th>图片</th><th>名称</th><th>分类</th><th>价格</th><th>状态</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="d in dishes" :key="d.id">
+            <td>{{ d.id }}</td>
+            <td><img :src="d.image" style="width:48px;height:36px;object-fit:cover;border-radius:4px;" /></td>
+            <td>{{ d.name }}</td>
+            <td>{{ d.category_name }}</td>
+            <td>¥{{ formatPrice(d.price) }}</td>
+            <td>
+              <span class="tag" :class="d.status === 1 ? 'tag-green' : 'tag-gray'">
+                {{ d.status === 1 ? '上架' : '下架' }}
+              </span>
+            </td>
+            <td class="actions">
+              <button class="btn btn-small btn-secondary" @click="editDish(d)">编辑</button>
+              <button class="btn btn-small" @click="toggleDish(d)">
+                {{ d.status === 1 ? '下架' : '上架' }}
+              </button>
+              <button class="btn btn-small btn-danger" @click="deleteDish(d)">删除</button>
+            </td>
+          </tr>
+          <tr v-if="dishes.length === 0"><td colspan="7" class="empty">暂无菜品</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ========= 分类 ========= -->
+    <div v-if="tab === 'categories'">
+      <div class="form-grid">
+        <label>名称<input v-model="categoryForm.name" /></label>
+        <label>排序<input type="number" v-model.number="categoryForm.sort" /></label>
+        <div class="form-actions">
+          <button v-if="categoryForm.id" class="btn btn-secondary" @click="resetCategoryForm">取消编辑</button>
+          <button class="btn" @click="saveCategory">{{ categoryForm.id ? '更新分类' : '新增分类' }}</button>
+        </div>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>ID</th><th>名称</th><th>排序</th><th>创建时间</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr v-for="c in categories" :key="c.id">
+            <td>{{ c.id }}</td><td>{{ c.name }}</td><td>{{ c.sort }}</td><td>{{ c.created_at }}</td>
+            <td class="actions">
+              <button class="btn btn-small btn-secondary" @click="editCategory(c)">编辑</button>
+              <button class="btn btn-small btn-danger" @click="deleteCategory(c)">删除</button>
+            </td>
+          </tr>
+          <tr v-if="categories.length === 0"><td colspan="5" class="empty">暂无分类</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ========= 桌台 ========= -->
+    <div v-if="tab === 'tables'">
+      <div class="form-grid">
+        <label>名称<input v-model="tableForm.name" /></label>
+        <label>座位数<input type="number" v-model.number="tableForm.seats" /></label>
+        <div class="form-actions">
+          <button v-if="tableForm.id" class="btn btn-secondary" @click="resetTableForm">取消编辑</button>
+          <button class="btn" @click="saveTable">{{ tableForm.id ? '更新桌台' : '新增桌台' }}</button>
+        </div>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>ID</th><th>名称</th><th>座位数</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr v-for="t in tables" :key="t.id">
+            <td>{{ t.id }}</td><td>{{ t.name }}</td><td>{{ t.seats }}</td>
+            <td>
+              <span class="tag" :class="t.status === 1 ? 'tag-orange' : 'tag-green'">
+                {{ t.status === 1 ? '就餐中' : '空闲' }}
+              </span>
+            </td>
+            <td class="actions">
+              <button class="btn btn-small btn-secondary" @click="editTable(t)">编辑</button>
+              <button class="btn btn-small btn-danger" @click="deleteTable(t)">删除</button>
+            </td>
+          </tr>
+          <tr v-if="tables.length === 0"><td colspan="5" class="empty">暂无桌台</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ========= 订单详情弹窗 ========= -->
+    <div v-if="orderDetail" class="modal-mask" @click.self="orderDetail = null">
+      <div class="modal order-detail-modal">
+        <h3>订单详情</h3>
+        <p>订单号：<code>{{ orderDetail.order_no }}</code></p>
+        <p>桌台：{{ orderDetail.table_name }}</p>
+        <p>状态：<span class="tag" :class="orderStatusTag(orderDetail.status)">{{ orderStatusText(orderDetail.status) }}</span></p>
+        <p>金额：<strong>¥{{ formatPrice(orderDetail.total_amount) }}</strong></p>
+        <p>下单时间：{{ orderDetail.created_at }}</p>
+        <p v-if="orderDetail.paid_at">支付时间：{{ orderDetail.paid_at }}</p>
+        <p v-if="orderDetail.remark">备注：{{ orderDetail.remark }}</p>
+        <table class="data-table" style="margin-top:12px;">
+          <thead><tr><th>菜品</th><th>单价</th><th>数量</th><th>小计</th><th>备注</th></tr></thead>
+          <tbody>
+            <tr v-for="it in orderDetail.items" :key="it.id">
+              <td>{{ it.dish_name }}</td>
+              <td>¥{{ formatPrice(it.unit_price) }}</td>
+              <td>{{ it.quantity }}</td>
+              <td>¥{{ formatPrice(it.subtotal) }}</td>
+              <td>{{ it.remark }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="form-actions" style="margin-top:16px;">
+          <button class="btn btn-secondary" @click="orderDetail = null">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/admin.js"></script>
+</body>
+</html>
